@@ -1,0 +1,59 @@
+metrics:
+  - name: "活跃用户"
+    keywords: ["活跃用户", "日活", "dau", "月活", "mau", "日活跃", "月活跃"]
+    definition: "近30天内有登录记录的用户（按 user_id 去重）"
+    tables: ["user_login"]
+    calculation: "COUNT(DISTINCT user_id)"
+    condition: "login_time >= DATE_SUB(CURRENT_DATE, INTERVAL 30 DAY)"
+
+  - name: "销售额"
+    keywords: ["销售额", "销售总额", "收入", "营收", "GMV", "成交额"]
+    definition: "已支付订单的总金额（pay_amount 之和）"
+    tables: ["orders"]
+    calculation: "SUM(pay_amount)"
+    condition: "order_status = 'paid' OR pay_time IS NOT NULL"
+
+  - name: "客单价"
+    keywords: ["客单价", "平均客单价", "每用户消费", "arpu"]
+    definition: "总支付金额 ÷ 下单用户数"
+    tables: ["orders"]
+    calculation: "SUM(pay_amount) / COUNT(DISTINCT user_id)"
+    condition: "order_status IN ('paid', 'shipped', 'delivered')"
+
+  - name: "退款率"
+    keywords: ["退款率", "退货率", "退款", "退货"]
+    definition: "有退款记录的订单数 ÷ 总支付订单数"
+    tables: ["orders", "refunds"]
+    calculation: "COUNT(DISTINCT refunds.order_id) / COUNT(DISTINCT orders.id)"
+    condition: "orders.order_status IN ('paid', 'shipped', 'delivered')"
+
+  - name: "订单量"
+    keywords: ["订单量", "订单数", "下单数", "成交单数"]
+    definition: "已支付订单的总数量"
+    tables: ["orders"]
+    calculation: "COUNT(DISTINCT id)"
+    condition: "order_status IN ('paid', 'shipped', 'delivered')"
+
+  - name: "热销产品"
+    keywords: ["热销", "畅销", "销量最高", "卖得最好"]
+    definition: "按销售数量降序排列的产品排行"
+    tables: ["order_items"]
+    calculation: "SUM(quantity) as total_qty"
+    group_by: "product_name"
+    order_by: "total_qty DESC"
+
+  - name: "新注册用户"
+    keywords: ["新用户", "新增用户", "注册用户", "新注册"]
+    definition: "在指定时间范围内注册的用户数量"
+    tables: ["users"]
+    calculation: "COUNT(DISTINCT id)"
+    condition: "register_time >= {start_date} AND register_time < {end_date}"
+
+  - name: "各渠道销售占比"
+    keywords: ["渠道", "渠道分布", "渠道占比", "下单渠道"]
+    definition: "按下单渠道分组统计支付金额占比"
+    tables: ["orders"]
+    calculation: "SUM(pay_amount) as total"
+    group_by: "channel"
+    order_by: "total DESC"
+    condition: "order_status IN ('paid', 'shipped', 'delivered')"

@@ -1,0 +1,11 @@
+question,sql,tags
+"查询每天的活跃用户数","SELECT DATE(login_time) AS day, COUNT(DISTINCT user_id) AS dau FROM user_login WHERE login_time >= {start_date} AND login_time < {end_date} GROUP BY DATE(login_time) ORDER BY day","活跃用户,日活,时间趋势"
+"查询本月销售额最高的5个产品","SELECT oi.product_name, SUM(oi.subtotal) AS total_sales FROM order_items oi JOIN orders o ON oi.order_id = o.id WHERE o.pay_time >= {start_date} AND o.pay_time < {end_date} AND o.order_status IN ('paid','shipped','delivered') GROUP BY oi.product_name ORDER BY total_sales DESC LIMIT 5","销售额,排行,产品"
+"查询上个月每天的退款率","SELECT DATE(r.create_time) AS day, COUNT(DISTINCT r.order_id) * 1.0 / COUNT(DISTINCT o.id) AS refund_rate FROM orders o LEFT JOIN refunds r ON o.id = r.order_id WHERE o.pay_time >= {start_date} AND o.pay_time < {end_date} GROUP BY DATE(r.create_time) ORDER BY day","退款率,时间趋势"
+"查询各部门员工人数","SELECT d.dept_name, COUNT(e.id) AS emp_count FROM departments d LEFT JOIN users e ON d.id = e.dept_id GROUP BY d.dept_name ORDER BY emp_count DESC","部门,人员,统计"
+"查询本月销售额最高的客户TOP10","SELECT u.username, u.nickname, SUM(o.pay_amount) AS total_amount FROM users u JOIN orders o ON u.id = o.user_id WHERE o.pay_time >= {start_date} AND o.pay_time < {end_date} AND o.order_status IN ('paid','shipped','delivered') GROUP BY u.id, u.username, u.nickname ORDER BY total_amount DESC LIMIT 10","客户,销售额,排行"
+"查询库存低于10的产品","SELECT product_name, category, stock FROM products WHERE stock < 10 ORDER BY stock ASC","库存,预警,产品"
+"查询本月新增注册用户数","SELECT COUNT(DISTINCT id) AS new_users FROM users WHERE register_time >= {start_date} AND register_time < {end_date}","用户,新增,注册"
+"查询各产品类别的销售额占比","SELECT p.category, SUM(oi.subtotal) AS total_sales FROM products p JOIN order_items oi ON p.id = oi.product_id JOIN orders o ON oi.order_id = o.id WHERE o.pay_time >= {start_date} AND o.pay_time < {end_date} AND o.order_status IN ('paid','shipped','delivered') GROUP BY p.category ORDER BY total_sales DESC","类别,占比,销售额"
+"查询上周每天的总订单量和总金额","SELECT DATE(create_time) AS day, COUNT(DISTINCT id) AS order_count, SUM(total_amount) AS total_amount FROM orders WHERE create_time >= {start_date} AND create_time < {end_date} GROUP BY DATE(create_time) ORDER BY day","订单量,时间趋势,金额"
+"查询所有用户及其所属部门","SELECT u.id, u.username, u.nickname, u.email, d.dept_name FROM users u LEFT JOIN departments d ON u.dept_id = d.id ORDER BY u.id","用户,部门,列表"
