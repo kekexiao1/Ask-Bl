@@ -1,11 +1,11 @@
-import { useEffect, useRef } from "react";
+import { memo, useEffect, useRef } from "react";
 import Plotly from "plotly.js-dist-min";
 
 interface Props {
   plotlyJson: Record<string, unknown>;
 }
 
-export default function ChartCard({ plotlyJson }: Props) {
+function ChartCard({ plotlyJson }: Props) {
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -37,3 +37,5 @@ export default function ChartCard({ plotlyJson }: Props) {
     />
   );
 }
+
+export default memo(ChartCard);

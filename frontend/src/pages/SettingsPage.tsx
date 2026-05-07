@@ -45,7 +45,6 @@ export default function SettingsPage() {
         db_user: vals.dbUser,
         db_password: vals.dbPassword || undefined,
         db_database: vals.dbDatabase,
-        llm_model: vals.llmModel || undefined,
         sql_max_rows: vals.maxRows,
         sql_timeout_seconds: vals.timeoutSeconds,
       });
@@ -66,7 +65,6 @@ export default function SettingsPage() {
           dbUser: store.dbUser,
           dbPassword: "",
           dbDatabase: store.dbDatabase,
-          llmModel: store.llmModel,
           maxRows: store.maxRows,
           sqlConfirmEnabled: store.sqlConfirmEnabled,
           timeoutSeconds: 30,
@@ -97,12 +95,6 @@ export default function SettingsPage() {
             {dbOk === true && <Badge status="success" text="连接成功" />}
             {dbOk === false && <Badge status="error" text="连接失败" />}
           </div>
-        </Card>
-
-        <Card title="LLM 配置" style={{ marginBottom: 16 }}>
-          <Form.Item label="模型名称" name="llmModel">
-            <Input placeholder="gpt-4o / MiniMax-M2.7" />
-          </Form.Item>
         </Card>
 
         <Card title="SQL 安全" style={{ marginBottom: 16 }}>

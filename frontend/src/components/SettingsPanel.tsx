@@ -48,7 +48,6 @@ export default function SettingsPanel({ open, onClose }: Props) {
         db_user: vals.dbUser,
         db_password: vals.dbPassword || undefined,
         db_database: vals.dbDatabase,
-        llm_model: vals.llmModel || undefined,
         sql_max_rows: vals.maxRows,
         sql_timeout_seconds: vals.timeoutSeconds,
       });
@@ -80,7 +79,6 @@ export default function SettingsPanel({ open, onClose }: Props) {
           dbUser: store.dbUser,
           dbPassword: "",
           dbDatabase: store.dbDatabase,
-          llmModel: store.llmModel,
           maxRows: store.maxRows,
           sqlConfirmEnabled: store.sqlConfirmEnabled,
           timeoutSeconds: 30,
@@ -109,9 +107,6 @@ export default function SettingsPanel({ open, onClose }: Props) {
         {dbOk === true && <Badge status="success" text="连接成功" style={{ marginLeft: 8 }} />}
         {dbOk === false && <Badge status="error" text="连接失败" style={{ marginLeft: 8 }} />}
 
-        <Form.Item label="模型名称" name="llmModel">
-          <Input placeholder="gpt-4o" />
-        </Form.Item>
         <Form.Item label="最大返回行数" name="maxRows">
           <InputNumber min={10} max={10000} style={{ width: "100%" }} />
         </Form.Item>

@@ -159,7 +159,7 @@ function AssistantMessage({ msg }: { msg: Message }) {
           showIcon
         />
       )}
-      {tabItems.length > 0 && <Tabs items={tabItems} />}
+      {tabItems.length > 0 && <Tabs items={tabItems} destroyInactiveTabPane={false} />}
     </div>
   );
 }
