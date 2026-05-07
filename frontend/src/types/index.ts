@@ -16,6 +16,7 @@ export interface QueryResult {
     plotly_json?: Record<string, unknown>;
   };
   elapsed_ms: number;
+  sql_elapsed_ms: number;
   error?: string;
 }
 

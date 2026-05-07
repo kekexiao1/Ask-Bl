@@ -57,3 +57,26 @@ metrics:
     group_by: "channel"
     order_by: "total DESC"
     condition: "order_status IN ('paid', 'shipped', 'delivered')"
+
+entities:
+  - table: "departments"
+    description: "部门组织架构"
+    name_column: "dept_name"
+    id_column: "id"
+    values:
+      - name: "华东销售大区"
+        id: 6
+      - name: "华南销售大区"
+        id: 7
+      - name: "华北销售大区"
+        id: 8
+      - name: "总经办"
+        id: 1
+      - name: "销售部"
+        id: 2
+      - name: "市场部"
+        id: 3
+      - name: "产品部"
+        id: 4
+      - name: "技术部"
+        id: 5

@@ -1,7 +1,7 @@
 import { ConfigProvider } from "antd";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import MainLayout from "./layouts/MainLayout";
-import QueryPage from "./pages/QueryPage";
+import ChatView from "./components/ChatView";
 import SettingsPage from "./pages/SettingsPage";
 
 function App() {
@@ -17,7 +17,7 @@ function App() {
       <BrowserRouter>
         <Routes>
           <Route element={<MainLayout />}>
-            <Route path="/" element={<QueryPage />} />
+            <Route path="/" element={<ChatView />} />
             <Route path="/settings" element={<SettingsPage />} />
           </Route>
         </Routes>

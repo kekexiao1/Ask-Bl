@@ -39,6 +39,7 @@ class KnowledgeLoader:
         self._dict_path = Path(dict_path or _DEFAULT_DICT)
         self._few_shot_path = Path(few_shot_path or _DEFAULT_FEW_SHOT)
         self._dictionary: list[dict] = []
+        self._entities: list[dict] = []
         self._few_shots: list[dict] = []
         self.reload()
 
@@ -46,25 +47,42 @@ class KnowledgeLoader:
         with open(self._dict_path, encoding="utf-8") as f:
             raw = yaml.safe_load(f)
         self._dictionary = raw.get("metrics", []) if raw else []
+        self._entities = raw.get("entities", []) if raw else []
 
         with open(self._few_shot_path, encoding="utf-8") as f:
             reader = csv.DictReader(f)
             self._few_shots = list(reader)
 
     def find_definitions(self, query: str) -> str:
-        if not self._dictionary:
+        if not self._dictionary and not self._entities:
             return ""
         q_tokens = _tokenize(query)
-        matched: list[str] = []
+        lines: list[str] = []
+
+        # 指标定义匹配
         for m in self._dictionary:
             kw_tokens = _tokenize(" ".join(m.get("keywords", [])))
             if q_tokens & kw_tokens:
-                matched.append(f"- {m['name']}：{m['definition']}")
-        if not matched:
+                lines.append(f"- {m['name']}：{m['definition']}")
+
+        for entity in self._entities:
+            table = entity["table"]
+            name_col = entity["name_column"]
+            id_col = entity["id_column"]
+            for val in entity.get("values", []):
+                val_tokens = _tokenize(val["name"])
+                if q_tokens & val_tokens:
+                    lines.append(
+                        f"- 实体映射：{table}.{name_col}「{val['name']}」→ {table}.{id_col}={val['id']}"
+                    )
+
+        if not lines:
             return ""
-        return "相关指标定义：\n" + "\n".join(matched)
+        return "相关指标定义：\n" + "\n".join(lines)
 
     def find_few_shots(self, query: str, top_k: int = 3) -> str:
+        # TODO 考虑用向量数据库存few shot
+
         if not self._few_shots:
             return ""
         q_tokens = _tokenize(query)

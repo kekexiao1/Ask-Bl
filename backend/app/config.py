@@ -1,13 +1,15 @@
 from pathlib import Path
+from typing import Any
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _BACKEND_DIR = Path(__file__).resolve().parent.parent
+_ENV_PATH = _BACKEND_DIR / ".env"
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=str(_BACKEND_DIR / ".env"),
+        env_file=str(_ENV_PATH),
         env_file_encoding="utf-8",
         extra="ignore",
     )
@@ -44,3 +46,44 @@ class Settings(BaseSettings):
             f"mysql+pymysql://{self.db_user}:{self.db_password}"
             f"@{self.db_host}:{self.db_port}/{self.db_database}?charset=utf8mb4"
         )
+
+
+# ── 运行时持久化配置 ──────────────────────────────────────────
+
+
+def _env_key(field: str) -> str:
+    """snake_case → UPPER_SNAKE_CASE"""
+    return field.upper()
+
+
+def write_env_file(updates: dict[str, Any]) -> list[str]:
+    """将运行时配置持久化写入 .env 文件，返回实际被更新的 key 列表。"""
+    if not updates:
+        return []
+
+    env_updates: dict[str, str] = {
+        _env_key(k): str(v) for k, v in updates.items() if v is not None and v != ""
+    }
+
+    lines = _ENV_PATH.read_text(encoding="utf-8").splitlines(keepends=True)
+
+    updated: set[str] = set()
+    out: list[str] = []
+    for line in lines:
+        s = line.strip()
+        if "=" in s and not s.startswith("#"):
+            ek = s.split("=", 1)[0].strip()
+            if ek in env_updates:
+                out.append(f"{ek}={env_updates[ek]}\n")
+                updated.add(ek)
+            else:
+                out.append(line)
+        else:
+            out.append(line)
+
+    for ek, ev in env_updates.items():
+        if ek not in updated:
+            out.append(f"{ek}={ev}\n")
+
+    _ENV_PATH.write_text("".join(out), encoding="utf-8")
+    return list(env_updates.keys())

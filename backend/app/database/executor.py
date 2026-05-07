@@ -16,7 +16,7 @@ _BLACKLIST = re.compile(
     r"\b(DROP|INSERT|UPDATE|DELETE|ALTER|TRUNCATE|EXEC|CREATE|REPLACE)\b",
     re.IGNORECASE,
 )
-_LIMIT_PATTERN = re.compile(r"\bLIMIT\b", re.IGNORECASE)
+_LIMIT_PATTERN = re.compile(r"\bLIMIT\s+\d+(\s*OFFSET\s+\d+)?", re.IGNORECASE)
 _READ_ONLY_PATTERN = re.compile(r"^\s*(SELECT|WITH)\s", re.IGNORECASE)
 
 
@@ -48,9 +48,9 @@ def _replace_placeholders(sql: str, time_range: TimeRange | None) -> str:
 
 
 def _inject_limit(sql: str, max_rows: int) -> str:
-    if _LIMIT_PATTERN.search(sql):
-        return sql
-    return sql.rstrip().rstrip(";") + f" LIMIT {max_rows}"
+    # 硬性约束：无论 SQL 中是否已有 LIMIT，都强制替换为系统限制
+    sql = _LIMIT_PATTERN.sub("", sql.rstrip().rstrip(";"))
+    return sql.rstrip() + f" LIMIT {max_rows}"
 
 
 def _check_read_only(sql: str) -> None:

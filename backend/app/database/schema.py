@@ -1,9 +1,20 @@
+import logging
 from datetime import datetime
 from threading import Lock
 
 from sqlalchemy import inspect as sa_inspect
+from sqlalchemy.dialects.mysql import ENUM as MySQLENUM
 
 from .engine import get_engine
+
+logger = logging.getLogger("askbi.schema")
+
+
+def _format_type(col_type) -> str:
+    if isinstance(col_type, MySQLENUM) and col_type.enums:
+        values = ", ".join(col_type.enums)
+        return f"ENUM({values})"
+    return str(col_type)
 
 _schema_cache: dict | None = None
 _cache_time: datetime | None = None
@@ -21,9 +32,16 @@ def get_schema(force_refresh: bool = False) -> list[dict]:
 
         engine = get_engine()
         inspector = sa_inspect(engine)
+        db_name = engine.url.database
 
         tables = []
-        for table_name in inspector.get_table_names():
+        try:
+            table_names = inspector.get_table_names(schema=db_name or None)
+        except Exception as e:
+            logger.warning("get_table_names with schema=%r failed, retrying without schema: %s", db_name, e)
+            table_names = inspector.get_table_names()
+
+        for table_name in table_names:
             pk_constraint = inspector.get_pk_constraint(table_name)
             pk_columns = pk_constraint.get("constrained_columns", []) if pk_constraint else []
 
@@ -33,7 +51,7 @@ def get_schema(force_refresh: bool = False) -> list[dict]:
             for col in inspector.get_columns(table_name):
                 col_info = {
                     "name": col["name"],
-                    "type": str(col["type"]),
+                    "type": _format_type(col["type"]),
                     "nullable": col.get("nullable", True),
                     "default": str(col.get("default", "")) if col.get("default") is not None else "",
                     "primary_key": col["name"] in pk_columns,

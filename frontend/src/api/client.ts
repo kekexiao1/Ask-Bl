@@ -14,6 +14,7 @@ apiClient.interceptors.response.use(
         success: false,
         error: `服务器错误 (${error.response.status}): ${error.response.statusText}`,
         elapsed_ms: 0,
+        sql_elapsed_ms: 0,
       });
     }
     if (error.code === "ECONNABORTED") {
@@ -21,12 +22,14 @@ apiClient.interceptors.response.use(
         success: false,
         error: "请求超时，请稍后重试",
         elapsed_ms: 0,
+        sql_elapsed_ms: 0,
       });
     }
     return Promise.reject({
       success: false,
       error: `网络错误: ${error.message}`,
       elapsed_ms: 0,
+      sql_elapsed_ms: 0,
     });
   },
 );

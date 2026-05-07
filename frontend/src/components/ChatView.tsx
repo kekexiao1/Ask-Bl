@@ -1,22 +1,37 @@
 import { useEffect, useRef, useState } from "react";
-import { Alert, Button, Input, Spin } from "antd";
-import { SendOutlined } from "@ant-design/icons";
+import Codemirror from "@uiw/react-codemirror";
+import { sql as sqlLang } from "@codemirror/lang-sql";
+import { oneDark } from "@codemirror/theme-one-dark";
+import { Alert, Button, Input, Spin, Tabs } from "antd";
+import { CheckOutlined, CopyOutlined, SendOutlined } from "@ant-design/icons";
 import { useChatStore } from "../hooks/useHistory";
 import { useQuery } from "../hooks/useQuery";
 import type { Message } from "../types";
 import ChartCard from "./ChartCard";
 import DataTable from "./DataTable";
-import SqlBlock from "./SqlBlock";
+import SummaryBar from "./SummaryBar";
 
 const { TextArea } = Input;
 
 function AssistantMessage({ msg }: { msg: Message }) {
   const result = msg.result;
+  const { submitQuery } = useQuery();
+  const [editingSql, setEditingSql] = useState("");
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (result?.sql && !editingSql) {
+      setEditingSql(result.sql);
+    }
+  }, [result?.sql]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (msg.status === "pending") {
     return (
-      <div style={{ padding: 12, color: "#999" }}>
-        <Spin size="small" /> 查询中...
+      <div style={{ padding: 16, color: "#666" }}>
+        <Spin size="small" style={{ marginRight: 8 }} />
+        <span style={{ fontSize: 13, verticalAlign: "middle" }}>
+          {msg.content || "正在处理..."}
+        </span>
       </div>
     );
   }
@@ -27,18 +42,124 @@ function AssistantMessage({ msg }: { msg: Message }) {
     return <Alert type="error" message={result.error || "查询失败"} />;
   }
 
+  const isEmpty = result.data && (
+    result.data.total_rows === 0 ||
+    (result.data.rows.length > 0 && result.data.rows.every((row) =>
+      Object.values(row as Record<string, unknown>).every((v) => v === null || v === undefined),
+    ))
+  );
+
+  const tabItems = [
+    result.data && {
+      key: "table",
+      label: "数据表格",
+      children: (
+        <>
+          <SummaryBar elapsedMs={result.elapsed_ms} rowCount={result.data.total_rows} />
+          <DataTable columns={result.data.columns} rows={result.data.rows} />
+        </>
+      ),
+    },
+    result.chart?.plotly_json && {
+      key: "chart",
+      label: "可视化图表",
+      children: <ChartCard plotlyJson={result.chart.plotly_json} />,
+    },
+    result.sql && {
+      key: "log",
+      label: "SQL",
+      children: (
+        <div>
+          <div
+            style={{
+              borderRadius: 6,
+              overflow: "hidden",
+              border: "1px solid #e8e8e8",
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                padding: "4px 12px",
+                background: "#282c34",
+                color: "#abb2bf",
+                fontSize: 12,
+              }}
+            >
+              <span>AI 生成的 SQL</span>
+              <div style={{ display: "flex", gap: 6 }}>
+                <Button
+                  size="small"
+                  icon={copied ? <CheckOutlined /> : <CopyOutlined />}
+                  onClick={() => {
+                    navigator.clipboard.writeText(editingSql);
+                    setCopied(true);
+                    setTimeout(() => setCopied(false), 2000);
+                  }}
+                >
+                  {copied ? "已复制" : "复制"}
+                </Button>
+                <Button
+                  type="primary"
+                  size="small"
+                  onClick={() => submitQuery(editingSql)}
+                >
+                  重新执行
+                </Button>
+              </div>
+            </div>
+            <Codemirror
+              value={editingSql}
+              height="240px"
+              theme={oneDark}
+              extensions={[sqlLang()]}
+              onChange={(v) => setEditingSql(v)}
+              basicSetup={{ lineNumbers: true, foldGutter: false, highlightActiveLine: true }}
+            />
+          </div>
+          {result.explanation && (
+            <div
+              style={{
+                marginTop: 12,
+                background: "#f6f8fa",
+                border: "1px solid #e8e8e8",
+                borderRadius: 6,
+                padding: "12px 16px",
+                fontSize: 13,
+                lineHeight: 1.7,
+                color: "#333",
+                whiteSpace: "pre-wrap",
+              }}
+            >
+              <div style={{ fontWeight: 600, marginBottom: 6, color: "#1677ff", fontSize: 12 }}>
+                📋 分析说明
+              </div>
+              {result.explanation}
+            </div>
+          )}
+          <div style={{ marginTop: 12, color: "#666", fontSize: 13 }}>
+            SQL 执行耗时：{result.sql_elapsed_ms}ms<br />
+            状态：成功
+          </div>
+        </div>
+      ),
+    },
+  ].filter(Boolean) as { key: string; label: string; children: React.ReactNode }[];
+
   return (
     <div>
-      {result.sql && <SqlBlock sql={result.sql} />}
-      {result.chart?.plotly_json && <ChartCard plotlyJson={result.chart.plotly_json} />}
-      {result.data && result.data.columns.length > 0 && (
-        <DataTable columns={result.data.columns} rows={result.data.rows} />
+      {isEmpty && (
+        <Alert
+          type="info"
+          message="未查询到数据"
+          description="当前查询条件没有匹配到任何记录，请尝试调整筛选条件或扩大时间范围。"
+          style={{ marginBottom: 12 }}
+          showIcon
+        />
       )}
-      {result.explanation && (
-        <div style={{ color: "#666", lineHeight: 1.6, whiteSpace: "pre-wrap" }}>
-          {result.explanation}
-        </div>
-      )}
+      {tabItems.length > 0 && <Tabs items={tabItems} />}
     </div>
   );
 }
@@ -74,7 +195,7 @@ export default function ChatView() {
         display: "flex",
         flexDirection: "column",
         height: "calc(100vh - 48px)",
-        maxWidth: 900,
+        maxWidth: 960,
         margin: "0 auto",
         padding: 16,
       }}
@@ -116,7 +237,7 @@ export default function ChatView() {
                 {msg.content}
               </div>
             ) : (
-              <div style={{ maxWidth: "100%", width: "100%" }}>
+              <div style={{ width: "100%" }}>
                 <AssistantMessage msg={msg} />
               </div>
             )}

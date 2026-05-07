@@ -34,6 +34,7 @@ class QueryResponse(BaseModel):
     data: DataPayload | None = None
     chart: ChartPayload | None = None
     elapsed_ms: int = 0
+    sql_elapsed_ms: int = 0
     error: str | None = None
 
 

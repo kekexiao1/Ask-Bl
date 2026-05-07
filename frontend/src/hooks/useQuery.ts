@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { sendQuery } from "../api/query";
+import { sendQueryStream } from "../api/query";
 import { useChatStore } from "./useHistory";
 
 export function useQuery() {
@@ -20,9 +20,18 @@ export function useQuery() {
       store.setLoading(true);
 
       try {
-        const result = await sendQuery(queryText, store.currentSessionId);
+        const result = await sendQueryStream(
+          queryText,
+          store.currentSessionId,
+          (current, total, message) => {
+            store.updateMessage(assistant.id, {
+              content: `[${current}/${total}] ${message}`,
+            });
+          },
+        );
         store.updateMessage(assistant.id, {
           status: result.success ? "success" : "error",
+          content: "",
           result,
         });
       } catch (err: unknown) {
@@ -32,10 +41,12 @@ export function useQuery() {
             : "请求失败，请检查网络连接";
         store.updateMessage(assistant.id, {
           status: "error",
+          content: "",
           result: {
             success: false,
             error: errMsg,
             elapsed_ms: 0,
+            sql_elapsed_ms: 0,
           },
         });
       } finally {

@@ -1,6 +1,16 @@
+import re
+import warnings
+
 import pandas as pd
 
 from .charts import create_bar_chart, create_line_chart, create_pie_chart, create_scatter_chart
+
+_ID_COLUMN = re.compile(r"^(id|_id)$|_id$", re.IGNORECASE)
+
+
+def _is_id_column(col: str) -> bool:
+    """判断列名是否是 ID 类字段（id, user_id, dept_id 等），不应作为数值轴。"""
+    return bool(_ID_COLUMN.search(col.strip()))
 
 
 def _coerce_types(df: pd.DataFrame) -> pd.DataFrame:
@@ -8,7 +18,9 @@ def _coerce_types(df: pd.DataFrame) -> pd.DataFrame:
     for col in df.columns:
         if pd.api.types.is_object_dtype(df[col]):
             try:
-                converted = pd.to_datetime(df[col])
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore", UserWarning)
+                    converted = pd.to_datetime(df[col])
                 if converted.notna().any():
                     df[col] = converted
                     continue
@@ -28,7 +40,9 @@ def _classify_columns(df: pd.DataFrame) -> dict:
     numeric_cols: list[str] = []
     category_cols: list[str] = []
     for col in df.columns:
-        if pd.api.types.is_datetime64_any_dtype(df[col]):
+        if _is_id_column(col):
+            category_cols.append(col)
+        elif pd.api.types.is_datetime64_any_dtype(df[col]):
             datetime_cols.append(col)
         elif pd.api.types.is_numeric_dtype(df[col]):
             numeric_cols.append(col)

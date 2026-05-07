@@ -3,29 +3,40 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 .venv/
+.pytest_cache/
+*.egg
+*.whl
+dist/
 
 # Node
 node_modules/
-dist/
+.pnpm-store/
+*.tsbuildinfo
 
 # IDE
 .idea/
+.vscode/
 *.swp
 *.swo
 
 # Environment
 .env
 backend/.env
-
-task.md
-design.md
-AGENTS.md
+frontend/.env
 
 # OS
 .DS_Store
 Thumbs.db
 
+# Logs
+*.log
+
+task.md
+design.md
+AGENTS.md
+
 generate_large_data.py
 generate_data.py
 init_database.sql
 init_database_large.sql
+increase.sql
