@@ -87,6 +87,8 @@ task.md
 design.md
 AGENTS.md
 
+askbi.egg-info/
+generate_data.py
 generate_large_data.py
 generate_data.py
 init_database.sql

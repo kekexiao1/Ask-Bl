@@ -38,9 +38,9 @@ class Settings(BaseSettings):
     backend_port: int = 8000
 
     # Embedding / 向量检索
-    embedding_model_path: str = "D:/python/agents/Finacial_RAG/models/BAAI/bge-base-zh-v1___5"
+    embedding_model_path: str = "BAAI/bge-base-zh-v1.5"
     embedding_dimension: int = 768
-    qdrant_storage_path: str = ""
+    qdrant_storage_path: str = "data/qdrant_storage"
 
     # UI
     ui_language: str = "zh"

@@ -1,7 +1,6 @@
 import { create } from "zustand";
 
 interface SettingsState {
-  sqlConfirmEnabled: boolean;
   maxRows: number;
   dbHost: string;
   dbPort: number;
@@ -12,7 +11,6 @@ interface SettingsState {
 }
 
 export const useSettingsStore = create<SettingsState>((set) => ({
-  sqlConfirmEnabled: false,
   maxRows: 1000,
   dbHost: "127.0.0.1",
   dbPort: 3306,

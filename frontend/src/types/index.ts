@@ -32,7 +32,6 @@ export interface Message {
 
 // App config stored in zustand / persisted to localStorage
 export interface AppSettings {
-  sqlConfirmEnabled: boolean;
   maxRows: number;
   llmModel: string;
   dbHost: string;

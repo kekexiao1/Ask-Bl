@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "askbi"
+version = "0.1.0"
+description = "Text-to-SQL BI tool — natural language to SQL to charts"
+requires-python = ">=3.11"
+
+dependencies = [
+    "fastapi==0.110.0",
+    "uvicorn[standard]==0.29.0",
+    "sqlalchemy==2.0.34",
+    "pymysql==1.1.2",
+    "pydantic==2.8.2",
+    "pydantic-settings==2.14.0",
+    "openai==1.90.0",
+    "pandas==2.2.2",
+    "numpy>=1.26.0",
+    "plotly==5.24.1",
+    "python-dotenv==1.0.1",
+    "dateparser==1.2.0",
+    "pyyaml==6.0.2",
+    "qdrant-client>=1.9.0",
+    "sentence-transformers>=3.1.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/your-org/askbi"
+Source = "https://github.com/your-org/askbi"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["app*"]
