@@ -37,6 +37,11 @@ class Settings(BaseSettings):
     backend_host: str = "0.0.0.0"
     backend_port: int = 8000
 
+    # Embedding / 向量检索
+    embedding_model_path: str = "D:/python/agents/Finacial_RAG/models/BAAI/bge-base-zh-v1___5"
+    embedding_dimension: int = 768
+    qdrant_storage_path: str = ""
+
     # UI
     ui_language: str = "zh"
 
@@ -46,6 +51,23 @@ class Settings(BaseSettings):
             f"mysql+pymysql://{self.db_user}:{self.db_password}"
             f"@{self.db_host}:{self.db_port}/{self.db_database}?charset=utf8mb4"
         )
+
+
+# ── 全局单例（避免每次请求重新读 .env） ──────────────────────
+
+_settings: Settings | None = None
+
+
+def get_settings() -> Settings:
+    global _settings
+    if _settings is None:
+        _settings = Settings()
+    return _settings
+
+
+def invalidate_settings() -> None:
+    global _settings
+    _settings = None
 
 
 # ── 运行时持久化配置 ──────────────────────────────────────────

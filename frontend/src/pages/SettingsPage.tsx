@@ -10,8 +10,10 @@ import {
 } from "antd";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { fetchSchema, updateSettings } from "../api/query";
+import { updateSettings } from "../api/query";
 import { useSettingsStore } from "../hooks/useSettings";
+
+import apiClient from "../api/client";
 
 export default function SettingsPage() {
   const nav = useNavigate();
@@ -24,7 +26,8 @@ export default function SettingsPage() {
     setTesting(true);
     setDbOk(null);
     try {
-      await fetchSchema();
+      const res = await apiClient.get<{ connected: boolean }>("/api/health/db");
+      if (!res.data.connected) throw new Error("数据库连接失败");
       setDbOk(true);
       message.success("数据库连接成功");
     } catch {

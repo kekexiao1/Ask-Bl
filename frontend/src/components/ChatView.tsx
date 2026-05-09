@@ -3,13 +3,12 @@ import Codemirror from "@uiw/react-codemirror";
 import { sql as sqlLang } from "@codemirror/lang-sql";
 import { oneDark } from "@codemirror/theme-one-dark";
 import { Alert, Button, Input, Spin, Tabs } from "antd";
-import { CheckOutlined, CopyOutlined, SendOutlined } from "@ant-design/icons";
+import { CheckOutlined, CloseOutlined, CopyOutlined, RobotOutlined, SendOutlined, UserOutlined } from "@ant-design/icons";
 import { useChatStore } from "../hooks/useHistory";
 import { useQuery } from "../hooks/useQuery";
 import type { Message } from "../types";
 import ChartCard from "./ChartCard";
 import DataTable from "./DataTable";
-import SummaryBar from "./SummaryBar";
 
 const { TextArea } = Input;
 
@@ -54,10 +53,12 @@ function AssistantMessage({ msg }: { msg: Message }) {
       key: "table",
       label: "数据表格",
       children: (
-        <>
-          <SummaryBar elapsedMs={result.elapsed_ms} rowCount={result.data.total_rows} />
-          <DataTable columns={result.data.columns} rows={result.data.rows} />
-        </>
+        <DataTable
+          columns={result.data.columns}
+          rows={result.data.rows}
+          elapsedMs={result.elapsed_ms}
+          rowCount={result.data.total_rows}
+        />
       ),
     },
     result.chart?.plotly_json && {
@@ -167,7 +168,7 @@ function AssistantMessage({ msg }: { msg: Message }) {
 export default function ChatView() {
   const messages = useChatStore((s) => s.messages);
   const isLoading = useChatStore((s) => s.isLoading);
-  const { submitQuery } = useQuery();
+  const { submitQuery, cancelQuery } = useQuery();
   const [input, setInput] = useState("");
   const bottomRef = useRef<HTMLDivElement>(null);
 
@@ -219,25 +220,71 @@ export default function ChatView() {
             style={{
               display: "flex",
               justifyContent: msg.role === "user" ? "flex-end" : "flex-start",
+              alignItems: "flex-start",
+              gap: 8,
               marginBottom: 16,
             }}
           >
-            {msg.role === "user" ? (
+            {msg.role === "assistant" && (
               <div
                 style={{
-                  maxWidth: "70%",
-                  padding: "10px 16px",
-                  borderRadius: 16,
-                  background: "#1677ff",
-                  color: "#fff",
-                  fontSize: 14,
-                  lineHeight: 1.5,
+                  width: 32,
+                  height: 32,
+                  borderRadius: "50%",
+                  background: "#e6f4ff",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  flexShrink: 0,
+                  marginTop: 4,
                 }}
               >
-                {msg.content}
+                <RobotOutlined style={{ color: "#1677ff", fontSize: 16 }} />
               </div>
+            )}
+            {msg.role === "user" ? (
+              <>
+                <div
+                  style={{
+                    maxWidth: "70%",
+                    padding: "12px 16px",
+                    borderRadius: "12px 12px 4px 12px",
+                    background: "#1677ff",
+                    color: "#fff",
+                    fontSize: 14,
+                    lineHeight: 1.5,
+                    wordBreak: "break-word",
+                  }}
+                >
+                  {msg.content}
+                </div>
+                <div
+                  style={{
+                    width: 32,
+                    height: 32,
+                    borderRadius: "50%",
+                    background: "#1677ff",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    flexShrink: 0,
+                    marginTop: 4,
+                  }}
+                >
+                  <UserOutlined style={{ color: "#fff", fontSize: 16 }} />
+                </div>
+              </>
             ) : (
-              <div style={{ width: "100%" }}>
+              <div
+                style={{
+                  flex: 1,
+                  background: "#fff",
+                  border: "1px solid #f0f0f0",
+                  borderRadius: "12px 12px 12px 4px",
+                  boxShadow: "0 2px 8px rgba(0,0,0,0.04)",
+                  overflow: "hidden",
+                }}
+              >
                 <AssistantMessage msg={msg} />
               </div>
             )}
@@ -255,13 +302,21 @@ export default function ChatView() {
           onKeyDown={handleKeyDown}
           disabled={isLoading}
         />
-        <Button
-          type="primary"
-          icon={<SendOutlined />}
-          onClick={handleSend}
-          loading={isLoading}
-          style={{ height: 52, width: 52, flexShrink: 0 }}
-        />
+        {isLoading ? (
+          <Button
+            danger
+            icon={<CloseOutlined />}
+            onClick={cancelQuery}
+            style={{ height: 52, width: 52, flexShrink: 0 }}
+          />
+        ) : (
+          <Button
+            type="primary"
+            icon={<SendOutlined />}
+            onClick={handleSend}
+            style={{ height: 52, width: 52, flexShrink: 0 }}
+          />
+        )}
       </div>
     </div>
   );

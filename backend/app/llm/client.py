@@ -2,7 +2,7 @@ import logging
 
 from openai import APIError, OpenAI, RateLimitError
 
-from ..config import Settings
+from ..config import Settings, get_settings
 from .prompts import build_system_prompt, build_user_prompt
 
 logger = logging.getLogger("askbi.llm")
@@ -14,7 +14,7 @@ class LLMException(Exception):
 
 class LLMClient:
     def __init__(self, config: Settings | None = None) -> None:
-        cfg = config or Settings()
+        cfg = config or get_settings()
         self._model = cfg.llm_model
         self._temperature = cfg.llm_temperature
         self._client = OpenAI(
@@ -30,6 +30,7 @@ class LLMClient:
                     model=self._model,
                     messages=messages,
                     temperature=self._temperature,
+                    timeout=90,
                 )
                 content = resp.choices[0].message.content
                 if content is None:

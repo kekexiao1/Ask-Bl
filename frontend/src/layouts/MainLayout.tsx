@@ -9,6 +9,7 @@ import { useState } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import { useChatStore } from "../hooks/useHistory";
 import SettingsPanel from "../components/SettingsPanel";
+import { useDbStatus } from "../hooks/useDbStatus";
 
 const { Sider, Content, Header } = Layout;
 
@@ -20,6 +21,7 @@ export default function MainLayout() {
   const clearHistory = useChatStore((s) => s.clearHistory);
   const { token } = theme.useToken();
   const loc = useLocation();
+  const dbConnected = useDbStatus();
 
   const recentQueries = messages
     .filter((m) => m.role === "user")
@@ -123,7 +125,7 @@ export default function MainLayout() {
         >
           <Breadcrumb items={breadcrumbItems} />
           <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
-            <Badge status="success" text="已连接" style={{ fontSize: 12 }} />
+            <Badge status={dbConnected ? "success" : "error"} text={dbConnected ? "已连接" : "未连接"} style={{ fontSize: 12 }} />
             <Button type="text" size="small" icon={<SettingOutlined />} onClick={() => setSettingsOpen(true)} />
           </div>
         </Header>

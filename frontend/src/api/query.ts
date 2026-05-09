@@ -1,75 +1,86 @@
 import apiClient from "./client";
-import type { QueryResult, SchemaResult } from "../types";
-
-export async function sendQuery(
-  query: string,
-  sessionId: string,
-): Promise<QueryResult> {
-  const res = await apiClient.post<QueryResult>("/api/query", {
-    query,
-    session_id: sessionId,
-  });
-  return res.data;
-}
+import type { QueryResult } from "../types";
 
 export async function sendQueryStream(
   query: string,
   sessionId: string,
   onStep: (current: number, total: number, message: string) => void,
+  signal?: AbortSignal,
 ): Promise<QueryResult> {
-  const response = await fetch("/api/query/stream", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ query, session_id: sessionId }),
-  });
+  // ── 合并超时与外部取消信号 ──
+  const ctrl = new AbortController();
+  const TIMEOUT_MS = 120_000;
+  let isTimeout = false;
 
-  if (!response.ok || !response.body) {
-    throw new Error(`流式请求失败 (${response.status})`);
-  }
+  const timer = setTimeout(() => {
+    isTimeout = true;
+    ctrl.abort();
+  }, TIMEOUT_MS);
 
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-
-    const lines = buffer.split("\n");
-    buffer = lines.pop() || ""; // keep incomplete line in buffer
-
-    for (const line of lines) {
-      if (!line.trim()) continue;
-      try {
-        const msg = JSON.parse(line);
-        if (msg.type === "step") {
-          onStep(msg.current, msg.total, msg.message);
-        } else if (msg.type === "result") {
-          return msg as QueryResult;
-        } else if (msg.type === "error") {
-          throw {
-            success: false,
-            error: msg.message,
-            elapsed_ms: msg.elapsed_ms ?? 0,
-            sql_elapsed_ms: msg.sql_elapsed_ms ?? 0,
-          };
-        }
-      } catch (e) {
-        if (e && typeof e === "object" && "success" in e) throw e;
-        console.warn("parse stream line:", line, e);
-      }
+  if (signal) {
+    if (signal.aborted) {
+      ctrl.abort();
+    } else {
+      signal.addEventListener("abort", () => ctrl.abort(), { once: true });
     }
   }
-  throw new Error("流式响应意外结束");
-}
 
-export async function fetchSchema(): Promise<string> {
-  const res = await apiClient.get<SchemaResult>("/api/schema");
-  if (!res.data.success || !res.data.schema_text) {
-    throw new Error(res.data.error || "获取 Schema 失败");
+  try {
+    const response = await fetch("/api/query/stream", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query, session_id: sessionId }),
+      signal: ctrl.signal,
+    });
+
+    if (!response.ok || !response.body) {
+      throw new Error(`流式请求失败 (${response.status})`);
+    }
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+
+      const lines = buffer.split("\n");
+      buffer = lines.pop() || "";
+
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        try {
+          const msg = JSON.parse(line);
+          if (msg.type === "step") {
+            onStep(msg.current, msg.total, msg.message);
+          } else if (msg.type === "result") {
+            return msg as QueryResult;
+          } else if (msg.type === "error") {
+            throw {
+              success: false,
+              error: msg.message,
+              elapsed_ms: msg.elapsed_ms ?? 0,
+              sql_elapsed_ms: msg.sql_elapsed_ms ?? 0,
+            };
+          }
+        } catch (e) {
+          if (e && typeof e === "object" && "success" in e) throw e;
+          console.warn("parse stream line:", line, e);
+        }
+      }
+    }
+    throw new Error("流式响应意外结束");
+  } catch (err) {
+    if ((err as any)?.name === "AbortError") {
+      if (isTimeout) throw new Error("请求超时，请检查后端服务或数据库连接");
+      throw err;
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
   }
-  return res.data.schema_text;
 }
 
 export async function validateSql(sql: string): Promise<boolean> {

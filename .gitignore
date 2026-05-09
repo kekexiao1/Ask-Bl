@@ -7,30 +7,82 @@ __pycache__/
 *.egg
 *.whl
 dist/
+*.pyo
+*.pyd
+.Python
+pip-log.txt
+pip-delete-this-directory.txt
 
 # Node
 node_modules/
 .pnpm-store/
 *.tsbuildinfo
+pnpm-debug.log*
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Frontend (Vite/React)
+frontend/dist/
+.vite/
+*.local
 
 # IDE
 .idea/
 .vscode/
 *.swp
 *.swo
+*.sublime-workspace
+*.sublime-project
 
 # Environment
 .env
 backend/.env
 frontend/.env
+.env.local
+.env.*.local
 
 # OS
 .DS_Store
 Thumbs.db
+ehthumbs.db
+Desktop.ini
 
 # Logs
 *.log
+logs/
 
+# Database & Storage
+*.db
+*.sqlite
+*.sqlite3
+backend/data/qdrant_storage/
+
+# Models (embedding models, etc.)
+models/
+*.bin
+*.gguf
+*.safetensors
+
+# Data files
+*.csv
+!backend/app/knowledge/few_shot_library.csv
+data/
+*.xlsx
+*.xls
+
+# Test coverage
+htmlcov/
+.coverage
+.coverage.*
+coverage.xml
+*.cover
+
+# Build outputs
+build/
+
+# Misc
+.qoder
 task.md
 design.md
 AGENTS.md

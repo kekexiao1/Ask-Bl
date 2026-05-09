@@ -20,13 +20,6 @@ export interface QueryResult {
   error?: string;
 }
 
-// Schema response from GET /api/schema
-export interface SchemaResult {
-  success: boolean;
-  schema_text?: string;
-  error?: string;
-}
-
 // Chat message within a session
 export interface Message {
   id: string;

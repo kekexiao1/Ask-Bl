@@ -2,7 +2,7 @@ from threading import Lock
 
 from sqlalchemy import Engine, create_engine
 
-from ..config import Settings
+from ..config import get_settings
 
 _engine: Engine | None = None
 _lock = Lock()
@@ -13,7 +13,7 @@ def get_engine() -> Engine:
     if _engine is None:
         with _lock:
             if _engine is None:
-                settings = Settings()
+                settings = get_settings()
                 _engine = create_engine(
                     settings.db_url,
                     pool_size=5,
