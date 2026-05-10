@@ -82,7 +82,7 @@ coverage.xml
 build/
 
 # Misc
-.qoder
+.qoder/
 task.md
 design.md
 AGENTS.md
