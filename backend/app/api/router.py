@@ -80,6 +80,32 @@ class DbHealthResponse(BaseModel):
     connected: bool
 
 
+class SettingsResponse(BaseModel):
+    db_host: str = ""
+    db_port: int = 3306
+    db_user: str = ""
+    db_password: str = ""
+    db_database: str = ""
+    sql_max_rows: int = 1000
+    sql_timeout_seconds: int = 30
+
+
+@router.get("/settings", response_model=SettingsResponse)
+def get_settings():
+    """返回当前运行时配置。"""
+    from ..config import get_settings as _cfg
+    cfg = _cfg()
+    return SettingsResponse(
+        db_host=cfg.db_host,
+        db_port=cfg.db_port,
+        db_user=cfg.db_user,
+        db_password=cfg.db_password,
+        db_database=cfg.db_database,
+        sql_max_rows=cfg.sql_max_rows,
+        sql_timeout_seconds=cfg.sql_timeout_seconds,
+    )
+
+
 @router.get("/health/db", response_model=DbHealthResponse)
 def db_health():
     """轻量级数据库连接检查，仅做连接测试，不拉取 Schema。"""

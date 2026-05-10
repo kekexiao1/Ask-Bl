@@ -1,5 +1,5 @@
 import { Badge, Button, Card, Form, Input, InputNumber, message } from "antd";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { updateSettings } from "../api/query";
 import { useSettingsStore } from "../hooks/useSettings";
 import apiClient from "../api/client";
@@ -9,6 +9,17 @@ export default function SettingsForm() {
   const [form] = Form.useForm();
   const [testing, setTesting] = useState(false);
   const [dbOk, setDbOk] = useState<boolean | null>(null);
+  useEffect(() => {
+    form.setFieldsValue({
+      dbHost: store.dbHost,
+      dbPort: store.dbPort,
+      dbUser: store.dbUser,
+      dbPassword: store.dbPassword,
+      dbDatabase: store.dbDatabase,
+      maxRows: store.maxRows,
+      timeoutSeconds: 30,
+    });
+  }, [store.dbHost, store.dbPort, store.dbUser, store.dbPassword, store.dbDatabase, store.maxRows, form]);
 
   const handleTest = async () => {
     setTesting(true);
@@ -46,19 +57,10 @@ export default function SettingsForm() {
   };
 
   return (
-    <Form
-      form={form}
-      layout="vertical"
-      initialValues={{
-        dbHost: store.dbHost,
-        dbPort: store.dbPort,
-        dbUser: store.dbUser,
-        dbPassword: "",
-        dbDatabase: store.dbDatabase,
-        maxRows: store.maxRows,
-        timeoutSeconds: 30,
-      }}
-    >
+      <Form
+        form={form}
+        layout="vertical"
+      >
       <Card title="数据库连接" style={{ marginBottom: 16 }}>
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
           <Form.Item label="主机" name="dbHost" style={{ flex: 2, minWidth: 180 }}>

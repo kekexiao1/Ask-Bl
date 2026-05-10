@@ -95,3 +95,18 @@ export async function updateSettings(
 ): Promise<void> {
   await apiClient.post("/api/settings/update", settings);
 }
+
+export interface BackendSettings {
+  db_host: string;
+  db_port: number;
+  db_user: string;
+  db_password: string;
+  db_database: string;
+  sql_max_rows: number;
+  sql_timeout_seconds: number;
+}
+
+export async function fetchSettings(): Promise<BackendSettings> {
+  const res = await apiClient.get<BackendSettings>("/api/settings");
+  return res.data;
+}

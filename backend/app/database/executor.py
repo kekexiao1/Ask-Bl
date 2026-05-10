@@ -4,24 +4,48 @@ import time
 from dataclasses import dataclass, field
 from typing import Any
 
-logger = logging.getLogger("askbi.executor")
-
+import sqlglot
 from sqlalchemy import text
+from sqlglot.expressions import (
+    Alter,
+    Create,
+    Delete,
+    Drop,
+    Execute,
+    ExecuteSql,
+    Insert,
+    Merge,
+    Replace,
+    Select,
+    TruncateTable,
+    Update,
+)
+
+# 递归遍历 AST 时禁止出现的 DML / DDL 节点类型
+_DML_NODE_TYPES = (
+    Alter,
+    Create,
+    Delete,
+    Drop,
+    Execute,
+    ExecuteSql,
+    Insert,
+    Merge,
+    Replace,
+    TruncateTable,
+    Update,
+)
 
 from ..config import Settings, get_settings
 from .engine import get_engine
 
-_BLACKLIST = re.compile(
-    r"\b(DROP|INSERT|UPDATE|DELETE|ALTER|TRUNCATE|EXEC|CREATE|REPLACE)\b",
-    re.IGNORECASE,
-)
+logger = logging.getLogger("askbi.executor")
+
 # 捕获 LIMIT n / LIMIT n OFFSET m / LIMIT m, n
 _LIMIT_PARSE = re.compile(
     r"\bLIMIT\s+(\d+)(?:\s*,\s*(\d+))?(?:\s+OFFSET\s+(\d+))?",
     re.IGNORECASE,
 )
-_READ_ONLY_PATTERN = re.compile(r"^\s*(SELECT|WITH)\s", re.IGNORECASE)
-
 
 _MAX_EXECUTION_TIME_ERROR = re.compile(
     r"maximum statement execution time|query execution was interrupted",
@@ -72,23 +96,35 @@ def _inject_limit(sql: str, max_rows: int) -> str:
     return sql.rstrip().rstrip(";") + f" LIMIT {max_rows}"
 
 
-def _check_read_only(sql: str) -> None:
-    if not _READ_ONLY_PATTERN.match(sql):
-        raise PermissionError("只允许 SELECT 查询")
+def _check_read_only_ast(sql: str) -> None:
+    """使用 sqlglot AST 解析器校验 SQL 是否为只读 SELECT 查询。
+    """
+    try:
+        parsed = list(sqlglot.parse(sql, dialect="mysql"))
+    except sqlglot.errors.ParseError as e:
+        raise PermissionError(f"SQL 语法错误，无法通过安全校验: {e}")
 
+    statements = [s for s in parsed if s is not None]
 
-# 去掉字符串字面量和反引号标识符后检查黑名单
-# 覆盖：转义引号 \'、SQL 标准 ''、反引号标识符
-_STR_LITERAL = re.compile(
-    r"""'(?:[^'\\]|\\.|'')*'|"(?:[^"\\]|\\.|"")*"|`(?:[^`\\]|\\.|``)*`""",
-    re.DOTALL,
-)
+    if not statements:
+        raise PermissionError("空的 SQL 语句，拒绝执行")
 
+    if len(statements) > 1:
+        raise PermissionError("不允许执行多条 SQL 语句（一次只能执行一条查询）")
 
-def _check_blacklist(sql: str) -> None:
-    stripped = _STR_LITERAL.sub("", sql)
-    if _BLACKLIST.search(stripped):
-        raise PermissionError("SQL 包含不允许的关键词")
+    stmt = statements[0]
+
+    if not isinstance(stmt, Select):
+        stmt_type = stmt.key.upper()
+        raise PermissionError(f"只允许 SELECT 查询，不允许 {stmt_type} 语句")
+
+    # 递归遍历所有后代节点，查找隐藏的 DML
+    for node in stmt.walk():
+        if isinstance(node, _DML_NODE_TYPES):
+            raise PermissionError(
+                f"SQL 在 {type(node).__name__} 中包含了不允许的 "
+                f"{node.key.upper()} 操作"
+            )
 
 
 def _run_query(sql: str, config: Settings) -> QueryResult:
@@ -119,8 +155,7 @@ def execute_sql(
         sql = _inject_limit(sql, config.sql_max_rows)
 
         if config.sql_read_only:
-            _check_read_only(sql)
-        _check_blacklist(sql)
+            _check_read_only_ast(sql)
 
         result = _run_query(sql, config)
 

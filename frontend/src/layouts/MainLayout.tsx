@@ -5,11 +5,13 @@ import {
   SettingOutlined,
 } from "@ant-design/icons";
 import { Badge, Breadcrumb, Button, Layout, theme } from "antd";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import { useChatStore } from "../hooks/useHistory";
+import { useSettingsStore } from "../hooks/useSettings";
 import SettingsPanel from "../components/SettingsPanel";
 import { useDbStatus } from "../hooks/useDbStatus";
+import { fetchSettings } from "../api/query";
 
 const { Sider, Content, Header } = Layout;
 
@@ -22,6 +24,23 @@ export default function MainLayout() {
   const { token } = theme.useToken();
   const loc = useLocation();
   const dbConnected = useDbStatus();
+
+  useEffect(() => {
+    fetchSettings()
+      .then((cfg) => {
+        useSettingsStore.getState().set({
+          dbHost: cfg.db_host,
+          dbPort: cfg.db_port,
+          dbUser: cfg.db_user,
+          dbPassword: cfg.db_password,
+          dbDatabase: cfg.db_database,
+          maxRows: cfg.sql_max_rows,
+        });
+      })
+      .catch(() => {
+        /* 静默失败，使用 store 默认值 */
+      });
+  }, []);
 
   const recentQueries = messages
     .filter((m) => m.role === "user")
