@@ -11,6 +11,7 @@ import numpy as np
 from fastapi.encoders import jsonable_encoder
 
 from ..config import Settings, get_settings
+from ..conversation.store import ConversationStore
 from ..database.executor import QueryResult, execute_sql
 from ..database.schema import get_schema_text
 from ..knowledge.loader import KnowledgeLoader
@@ -21,6 +22,9 @@ from ..visualization.router import recommend_chart
 from .schemas import ChartPayload, DataPayload, QueryRequest, QueryResponse
 
 logger = logging.getLogger("askbi.query")
+
+# ── 全局会话存储 ─────────────────────────
+_conversation_store = ConversationStore()
 
 _PLACEHOLDER_COND = re.compile(
     r"(?:WHERE|AND|OR)\s+\S+\s*(?:>=|<=|>|<|=)\s*\{\w+\}",
@@ -162,6 +166,64 @@ def _call_llm_once(config: Settings, ctx: _QueryContext) -> tuple[str | None, LL
     return None, parsed
 
 
+def _call_llm_multiturn(
+    config: Settings,
+    ctx: _QueryContext,
+    conversation_history: list[dict],
+) -> tuple[str | None, LLMResponse | None]:
+    """多轮对话版：在 LLM 调用中注入对话历史，让 LLM 理解追问上下文。"""
+    try:
+        client = LLMClient(config)
+        raw_sql = client.generate_sql_multiturn(
+            user_query=ctx.clean_query,
+            schema_text=ctx.schema_text,
+            conversation_history=conversation_history,
+            few_shot_text=ctx.few_shot_text,
+            definitions_text=ctx.definitions_text,
+            time_desc=ctx.time_range.description if ctx.time_range else None,
+        )
+    except LLMException as e:
+        return str(e), None
+
+    parsed = parse_llm_response(raw_sql)
+    if parsed.error:
+        return parsed.error, None
+    return None, parsed
+
+
+def _build_result_summary_from_payload(data: DataPayload | None) -> str:
+    """从 DataPayload 生成简短的结果摘要（不超过 200 字符）。
+
+    如果结果行数 <= 5，取完整的前几行值描述；
+    如果结果行数 > 5，取前 3 行 + "等共 N 行"。
+    """
+    if data is None or not data.rows:
+        return f"查询完成，返回了 {data.total_rows if data else 0} 行数据"
+
+    rows = data.rows
+    columns = data.columns
+    row_count = data.total_rows
+
+    max_display = 5 if row_count <= 5 else 3
+    display_rows = rows[:max_display]
+
+    # 每行只取前 3 列的值作为关键信息
+    row_texts: list[str] = []
+    for row in display_rows:
+        vals = [str(row.get(c, "")) for c in columns[:3] if c in row]
+        row_texts.append("、".join(vals))
+
+    summary = f"返回了 {row_count} 行"
+    if row_texts:
+        summary += "：" + "；".join(row_texts)
+    if row_count > 5:
+        summary += " 等"
+
+    if len(summary) > 200:
+        summary = summary[:197] + "..."
+    return summary
+
+
 def _build_response_payloads(result: QueryResult) -> tuple[DataPayload, ChartPayload | None]:
     """Steps 9-10: 从查询结果构建 data + chart payload。"""
     import pandas as pd
@@ -183,10 +245,41 @@ def _build_response_payloads(result: QueryResult) -> tuple[DataPayload, ChartPay
 # ── 非流式查询 ──────────────────────────
 
 
+def _save_turn(session_id: str, query: str, resp: QueryResponse) -> str | None:
+    """将成功的一轮对话保存到会话存储，返回 result_summary。"""
+    if not session_id or not resp.success or resp.data is None:
+        return None
+    summary = _build_result_summary_from_payload(resp.data)
+    assistant_msg = {
+        "sql": resp.sql,
+        "explanation": resp.explanation,
+        "chart_type": resp.chart.chart_type if resp.chart else "table",
+        "result_summary": summary,
+    }
+    _conversation_store.append_turn(session_id, query, assistant_msg)
+    return summary
+
+
 def handle_query(request: QueryRequest) -> QueryResponse:
     start = time.perf_counter()
     config = get_settings()
-    resp = _execute_with_retry(request, start, config, max_attempts=1)
+
+    # 获取会话历史（多轮对话支持）
+    history = _conversation_store.get_history(request.session_id)
+    logger.info("  session=%s history_turns=%d",
+                request.session_id[:8] if request.session_id else "none",
+                len(history) // 2 if history else 0)
+
+    resp = _execute_with_retry(
+        request, start, config, max_attempts=1,
+        conversation_history=history,
+    )
+
+    # 成功时保存本轮对话
+    summary = _save_turn(request.session_id, request.query, resp)
+    if summary:
+        resp.history_summary = summary
+
     _audit_log(
         query=request.query, sql=resp.sql,
         elapsed_ms=resp.elapsed_ms,
@@ -199,7 +292,23 @@ def handle_query(request: QueryRequest) -> QueryResponse:
 def handle_query_with_retry(request: QueryRequest) -> QueryResponse:
     start = time.perf_counter()
     config = get_settings()
-    resp = _execute_with_retry(request, start, config, max_attempts=2)
+
+    # 获取会话历史（多轮对话支持）
+    history = _conversation_store.get_history(request.session_id)
+    logger.info("  session=%s history_turns=%d (retry)",
+                request.session_id[:8] if request.session_id else "none",
+                len(history) // 2 if history else 0)
+
+    resp = _execute_with_retry(
+        request, start, config, max_attempts=2,
+        conversation_history=history,
+    )
+
+    # 成功时保存本轮对话
+    summary = _save_turn(request.session_id, request.query, resp)
+    if summary:
+        resp.history_summary = summary
+
     _audit_log(
         query=request.query, sql=resp.sql,
         elapsed_ms=resp.elapsed_ms,
@@ -214,6 +323,7 @@ def _execute_with_retry(
     start: float,
     config: Settings,
     max_attempts: int,
+    conversation_history: list[dict] | None = None,
 ) -> QueryResponse:
 
     # ── steps 0-4: 准备上下文 ──
@@ -221,17 +331,22 @@ def _execute_with_retry(
     if err:
         return QueryResponse(success=False, elapsed_ms=0, error=err)
 
-    logger.info("  ctx ready: time_range=%s few_shot=%dchars defs=%dchars",
+    logger.info("  ctx ready: time_range=%s few_shot=%dchars defs=%dchars history=%s",
                 ctx.time_range.description if ctx.time_range else "None",
-                len(ctx.few_shot_text), len(ctx.definitions_text))
+                len(ctx.few_shot_text), len(ctx.definitions_text),
+                f"{len(conversation_history)//2}turns" if conversation_history else "None")
 
     # ── steps 5-8: LLM → SQL → 执行（最多 max_attempts 次） ──
     last_parsed: LLMResponse | None = None
     result: QueryResult | None = None
 
     for attempt in range(1, max_attempts + 1):
-        logger.info("  LLM attempt %d/%d...", attempt, max_attempts)
-        err, parsed = _call_llm_once(config, ctx)
+        logger.info("  LLM attempt %d/%d%s...", attempt, max_attempts,
+                    " (multiturn)" if conversation_history else "")
+        if conversation_history:
+            err, parsed = _call_llm_multiturn(config, ctx, conversation_history)
+        else:
+            err, parsed = _call_llm_once(config, ctx)
         if err:
             elapsed = int((time.perf_counter() - start) * 1000)
             logger.warning("  LLM fail: %s", err)
@@ -279,6 +394,12 @@ def stream_query(request: QueryRequest) -> Generator[str, None, None]:
     start = time.perf_counter()
     config = get_settings()
 
+    # 获取会话历史（多轮对话支持）
+    history = _conversation_store.get_history(request.session_id)
+    logger.info("  stream session=%s history_turns=%d",
+                request.session_id[:8] if request.session_id else "none",
+                len(history) // 2 if history else 0)
+
     def _emit(typ: str, **kw) -> str:
         return json.dumps(
             _safe({"type": typ, **kw}),
@@ -294,7 +415,10 @@ def stream_query(request: QueryRequest) -> Generator[str, None, None]:
 
     # ── step 3: LLM ──
     yield _emit("step", current=3, total=5, message="AI 正在思考 SQL 语句...")
-    err, parsed = _call_llm_once(config, ctx)
+    if history:
+        err, parsed = _call_llm_multiturn(config, ctx, history)
+    else:
+        err, parsed = _call_llm_once(config, ctx)
     if err:
         yield _emit("error", message=err, elapsed_ms=int((time.perf_counter() - start) * 1000))
         return
@@ -314,6 +438,16 @@ def stream_query(request: QueryRequest) -> Generator[str, None, None]:
     yield _emit("step", current=5, total=5, message="正在生成可视化图表...")
     data_payload, chart_payload = _build_response_payloads(result)
 
+    # ── 保存到会话存储 ──
+    summary = _build_result_summary_from_payload(data_payload)
+    assistant_msg = {
+        "sql": parsed.sql,
+        "explanation": parsed.explanation if parsed.explanation else None,
+        "chart_type": chart_payload.chart_type if chart_payload else "table",
+        "result_summary": summary,
+    }
+    _conversation_store.append_turn(request.session_id, request.query, assistant_msg)
+
     elapsed = int((time.perf_counter() - start) * 1000)
     yield _emit(
         "result",
@@ -324,6 +458,7 @@ def stream_query(request: QueryRequest) -> Generator[str, None, None]:
         chart=chart_payload.model_dump() if chart_payload else None,
         elapsed_ms=elapsed,
         sql_elapsed_ms=int(result.elapsed_seconds * 1000),
+        history_summary=summary,
     )
 
     _audit_log(query=request.query, sql=parsed.sql, elapsed_ms=elapsed,

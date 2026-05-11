@@ -3,7 +3,7 @@ import logging
 from openai import APIError, OpenAI, RateLimitError
 
 from ..config import Settings, get_settings
-from .prompts import build_system_prompt, build_user_prompt
+from .prompts import build_system_prompt, build_user_prompt, build_multiturn_system_prompt
 
 logger = logging.getLogger("askbi.llm")
 
@@ -60,4 +60,30 @@ class LLMClient:
             {"role": "system", "content": system},
             {"role": "user", "content": user},
         ]
+        return self.generate(messages)
+
+    def generate_sql_multiturn(
+        self,
+        user_query: str,
+        schema_text: str,
+        conversation_history: list[dict],
+        few_shot_text: str = "",
+        definitions_text: str = "",
+        time_desc: str | None = None,
+    ) -> str:
+        """多轮对话版：在 system prompt 中注入完整对话历史，让 LLM 理解追问上下文。"""
+        system = build_multiturn_system_prompt(
+            schema_text=schema_text,
+            conversation_history=conversation_history,
+            few_shot_text=few_shot_text,
+            definitions_text=definitions_text,
+        )
+        user = build_user_prompt(user_query, time_desc)
+        messages = [
+            {"role": "system", "content": system},
+            {"role": "user", "content": user},
+        ]
+        logger.info("    multiturn history=%d turns total_msg_len=%d",
+                    len(conversation_history) // 2,
+                    sum(len(m.get("content", "")) for m in messages))
         return self.generate(messages)

@@ -167,6 +167,78 @@ def build_system_prompt(
     return "\n".join(parts)
 
 
+_MULTITURN_SECTION = """
+===== 对话历史（用于理解后续追问的上下文）=====
+{conversation_text}
+
+每条记录格式：
+[用户]: 问题
+[助手]: SQL / 结果摘要 / 图表类型
+
+===== 多轮对话指令 =====
+用户可能会基于上一轮结果继续追问，请你根据完整的对话历史判断意图：
+1. **修改查询条件**（如"改成北京地区的"→ 在上一轮 SQL 基础上加 WHERE region='北京'）
+2. **修改图表类型**（如"改成饼图"→ 保持 SQL 不变，仅修改图表）
+3. **追问数据含义**（如"为什么下降了？"→ 从上一轮结果中找原因）
+4. **全新问题**（与前几轮无关→ 正常生成新的 SQL）
+
+注意：对话历史中的 SQL 和结果摘要仅供参考，你需要基于 Schema 重新生成正确的 SQL。
+"""
+
+
+def _format_conversation_history(conversation_history: list[dict]) -> str:
+    """将对话历史格式化为多轮 prompt 中的文本块。"""
+    lines = []
+    for msg in conversation_history:
+        role = msg.get("role", "")
+        content = msg.get("content", "")
+        if role == "user":
+            lines.append(f"[用户]: {content}")
+        elif role == "assistant":
+            sql = msg.get("sql") or ""
+            summary = msg.get("result_summary") or ""
+            chart_type = msg.get("chart_type") or ""
+            parts = []
+            if sql:
+                parts.append(f"SQL: {sql[:200]}")
+            if summary:
+                parts.append(f"结果摘要: {summary}")
+            if chart_type:
+                parts.append(f"图表类型: {chart_type}")
+            lines.append(f"[助手]: {' | '.join(parts)}")
+    return "\n".join(lines)
+
+
+def build_multiturn_system_prompt(
+    schema_text: str,
+    conversation_history: list[dict],
+    few_shot_text: str = "",
+    definitions_text: str = "",
+) -> str:
+    """构建多轮对话的 system prompt。
+
+    在现有 _SYSTEM_TEMPLATE 基础上，在"参考示例"和"用户问题"之间插入
+    对话历史区块和多轮对话指令。
+    """
+    parts = [
+        _SYSTEM_TEMPLATE.format(
+            schema_text=schema_text,
+            start_date="{start_date}",
+            end_date="{end_date}",
+        )
+    ]
+    if few_shot_text:
+        parts.append(_FEW_SHOT_HEADER)
+        parts.append(few_shot_text)
+    if definitions_text:
+        parts.append(_DEFINITIONS_HEADER)
+        parts.append(definitions_text)
+    if conversation_history:
+        conv_text = _format_conversation_history(conversation_history)
+        parts.append(_MULTITURN_SECTION.format(conversation_text=conv_text))
+    return "\n".join(parts)
+
+
 def build_user_prompt(
     query: str,
     time_desc: str | None = None,
