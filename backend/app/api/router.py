@@ -1,28 +1,69 @@
 import logging
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
-
-logger = logging.getLogger("askbi.api")
+from sqlalchemy import text
 
 from ..config import write_env_file, invalidate_settings
+from ..conversation import shared_store as _conversation_store
 from ..database.engine import dispose_engine, get_engine
 from ..database.schema import refresh_schema
 from ..llm.parser import validate_sql_syntax
-from sqlalchemy import text
-from .query import handle_query, handle_query_with_retry, stream_query
+from .query import handle_query, stream_query
 from .schemas import (
     QueryRequest,
     QueryResponse,
     SchemaResponse,
+    SessionItem,
+    SessionListResponse,
+    SessionRenameRequest,
     SettingsUpdateRequest,
     ValidateSqlRequest,
     ValidateSqlResponse,
 )
 
+logger = logging.getLogger("askbi.api")
+
 router = APIRouter(prefix="/api")
 
+
+# ── 会话管理 ──────────────────────────
+
+@router.get("/sessions", response_model=SessionListResponse)
+def list_sessions():
+    sessions_data = _conversation_store.list_sessions()
+    logger.info("  list_sessions: %d sessions returned", len(sessions_data))
+    items = [SessionItem(**s) for s in sessions_data]
+    return SessionListResponse(sessions=items)
+
+
+@router.get("/sessions/{session_id}")
+def get_session_history(session_id: str):
+    logger.info("  get_session_history: %s", session_id[:8])
+    session = _conversation_store.get_session(session_id)
+    if session is None:
+        return {"messages": []}
+    return {"messages": session["history"]}
+
+
+@router.delete("/sessions/{session_id}")
+def delete_session(session_id: str):
+    logger.info("  delete_session: %s", session_id[:8])
+    _conversation_store.clear_session(session_id)
+    return {"success": True}
+
+
+@router.put("/sessions/{session_id}/rename")
+def rename_session(session_id: str, body: SessionRenameRequest):
+    logger.info("  rename_session: %s -> %s", session_id[:8], body.title[:20])
+    ok = _conversation_store.rename_session(session_id, body.title)
+    if not ok:
+        raise HTTPException(status_code=404, detail="会话不存在")
+    return {"success": True}
+
+
+# ── 查询（多 Agent 架构）─────────────────
 
 @router.post("/query", response_model=QueryResponse)
 def query(request: QueryRequest):
@@ -31,11 +72,6 @@ def query(request: QueryRequest):
     status = "OK" if resp.success else "ERR"
     logger.info("← query: %s | %s | %dms", status, resp.sql or resp.error, resp.elapsed_ms)
     return resp
-
-
-@router.post("/query/retry", response_model=QueryResponse)
-def query_with_retry(request: QueryRequest):
-    return handle_query_with_retry(request)
 
 
 @router.post("/query/stream")
@@ -51,6 +87,8 @@ def query_stream(request: QueryRequest):
     )
 
 
+# ── Schema ────────────────────────────
+
 @router.post("/schema/refresh", response_model=SchemaResponse)
 def refresh():
     try:
@@ -60,11 +98,15 @@ def refresh():
         return SchemaResponse(success=False, error=str(e))
 
 
+# ── SQL 校验 ──────────────────────────
+
 @router.post("/validate-sql", response_model=ValidateSqlResponse)
 def validate_sql(request: ValidateSqlRequest):
     valid = validate_sql_syntax(request.sql)
     return ValidateSqlResponse(valid=valid, error=None if valid else "SQL 语法校验未通过")
 
+
+# ── 设置 ──────────────────────────────
 
 @router.post("/settings/update")
 def update_settings(request: SettingsUpdateRequest):
@@ -74,10 +116,6 @@ def update_settings(request: SettingsUpdateRequest):
         invalidate_settings()
         dispose_engine()
     return {"success": True, "updated": list(updates.keys())}
-
-
-class DbHealthResponse(BaseModel):
-    connected: bool
 
 
 class SettingsResponse(BaseModel):
@@ -92,7 +130,6 @@ class SettingsResponse(BaseModel):
 
 @router.get("/settings", response_model=SettingsResponse)
 def get_settings():
-    """返回当前运行时配置。"""
     from ..config import get_settings as _cfg
     cfg = _cfg()
     return SettingsResponse(
@@ -106,9 +143,14 @@ def get_settings():
     )
 
 
+# ── 健康检查 ──────────────────────────
+
+class DbHealthResponse(BaseModel):
+    connected: bool
+
+
 @router.get("/health/db", response_model=DbHealthResponse)
 def db_health():
-    """轻量级数据库连接检查，仅做连接测试，不拉取 Schema。"""
     try:
         engine = get_engine()
         with engine.connect() as conn:

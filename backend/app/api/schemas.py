@@ -65,3 +65,24 @@ class SettingsUpdateRequest(BaseModel):
     llm_model: str | None = None
     sql_max_rows: int | None = None
     sql_timeout_seconds: int | None = None
+
+
+# ── 会话管理 ──────────────────────────────
+
+
+class SessionItem(BaseModel):
+    """会话列表中的单个条目。"""
+    id: str
+    title: str
+    message_count: int
+    updated_at: int
+
+
+class SessionListResponse(BaseModel):
+    """会话列表响应。"""
+    sessions: list[SessionItem]
+
+
+class SessionRenameRequest(BaseModel):
+    """重命名会话请求。"""
+    title: str

@@ -30,6 +30,14 @@ export interface Message {
   status: "pending" | "success" | "error";
 }
 
+// Session item from list API
+export interface SessionItem {
+  id: string;
+  title: string;
+  message_count: number;
+  updated_at: number;
+}
+
 // App config stored in zustand / persisted to localStorage
 export interface AppSettings {
   maxRows: number;

@@ -26,6 +26,9 @@
 - **向量检索** — Few-Shot 相似度召回（Qdrant + SentenceTransformer，含 Jaccard 回退）
 - **流式/非流式双接口** — 可选同步或流式查询
 - **配置持久化** — 前端 UI 修改配置后自动写入 `.env` 文件
+- **多轮对话** — 携带完整会话上下文追问/修正，支持"改成饼图""北京地区呢"等自然后续问题
+- **结果摘要** — 自动生成 ≤200 字符的结果摘要注入 Prompt，让 LLM 理解上一轮结果并正确回应追问
+- **会话管理** — 内存会话存储，30 分钟 TTL 自动清理，线程安全
 - **限流保护** — 内存滑动窗口限流（20 req/60s per IP）
 
 ## 快速开始
@@ -119,7 +122,9 @@ AskBI/
 │   │   ├── main.py              # FastAPI 入口
 │   │   ├── config.py            # pydantic-settings 配置（从 .env 加载）
 │   │   ├── api/
-│   │   │   ├── query.py         # 核心查询编排（非流式 + 流式）
+│   │   ├── conversation/
+│   │   │   └── store.py         # 多轮对话会话存储（内存 + TTL）
+│   │   │   ├── query.py         # 核心查询编排（非流式 + 流式 + 多轮）
 │   │   │   ├── router.py        # 路由注册
 │   │   │   └── schemas.py       # Pydantic 请求/响应模型
 │   │   ├── llm/

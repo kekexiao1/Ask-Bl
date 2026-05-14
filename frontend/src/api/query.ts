@@ -1,5 +1,5 @@
 import apiClient from "./client";
-import type { QueryResult } from "../types";
+import type { QueryResult, SessionItem } from "../types";
 
 export async function sendQueryStream(
   query: string,
@@ -109,4 +109,24 @@ export interface BackendSettings {
 export async function fetchSettings(): Promise<BackendSettings> {
   const res = await apiClient.get<BackendSettings>("/api/settings");
   return res.data;
+}
+
+// ── 会话管理 API ─────────────────────────
+
+export async function fetchSessions(): Promise<SessionItem[]> {
+  const res = await apiClient.get<{ sessions: SessionItem[] }>("/api/sessions");
+  return res.data.sessions;
+}
+
+export async function fetchSessionHistory(sessionId: string): Promise<any[]> {
+  const res = await apiClient.get<{ messages: any[] }>(`/api/sessions/${sessionId}`);
+  return res.data.messages || [];
+}
+
+export async function deleteSession(sessionId: string): Promise<void> {
+  await apiClient.delete(`/api/sessions/${sessionId}`);
+}
+
+export async function renameSession(sessionId: string, title: string): Promise<void> {
+  await apiClient.put(`/api/sessions/${sessionId}/rename`, { title });
 }

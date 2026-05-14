@@ -2,9 +2,10 @@ import {
   DeleteOutlined,
   MenuFoldOutlined,
   MenuUnfoldOutlined,
+  PlusOutlined,
   SettingOutlined,
 } from "@ant-design/icons";
-import { Badge, Breadcrumb, Button, Layout, theme } from "antd";
+import { Badge, Breadcrumb, Button, Layout, theme, Modal } from "antd";
 import { useEffect, useState } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import { useChatStore } from "../hooks/useHistory";
@@ -18,9 +19,6 @@ const { Sider, Content, Header } = Layout;
 export default function MainLayout() {
   const [collapsed, setCollapsed] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const messages = useChatStore((s) => s.messages);
-  const isLoading = useChatStore((s) => s.isLoading);
-  const clearHistory = useChatStore((s) => s.clearHistory);
   const { token } = theme.useToken();
   const loc = useLocation();
   const dbConnected = useDbStatus();
@@ -42,10 +40,11 @@ export default function MainLayout() {
       });
   }, []);
 
-  const recentQueries = messages
-    .filter((m) => m.role === "user")
-    .slice(-20)
-    .reverse();
+  const sessions = useChatStore((s) => s.sessions);
+  const currentSessionId = useChatStore((s) => s.currentSessionId);
+  const switchSession = useChatStore((s) => s.switchSession);
+  const deleteSession = useChatStore((s) => s.deleteSession);
+  const newSession = useChatStore((s) => s.newSession);
 
   const breadcrumbItems = [
     { title: "AskBI" },
@@ -92,39 +91,94 @@ export default function MainLayout() {
 
         {!collapsed && (
           <>
-            <div style={{ padding: "12px 16px 4px", fontSize: 12, color: "#8c8c8c" }}>
-              查询历史
+            <div
+              style={{
+                padding: "12px 16px 4px",
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+              }}
+            >
+              <span style={{ fontSize: 12, color: "#8c8c8c" }}>会话列表</span>
+              <Button size="small" icon={<PlusOutlined />} onClick={newSession}>
+                新建
+              </Button>
             </div>
-            {recentQueries.length === 0 && (
+            {sessions.length === 0 && (
               <div style={{ padding: "12px 16px", fontSize: 13, color: "#bfbfbf" }}>
-                暂无查询记录
+                暂无会话
               </div>
             )}
-            {recentQueries.map((m, i) => (
-              <div
-                key={m.id}
-                style={{
-                  padding: "8px 16px",
-                  fontSize: 13,
-                  cursor: "default",
-                  background: i === 0 && isLoading ? "#e6f4ff" : "transparent",
-                  borderBottom: `1px solid ${token.colorBorderSecondary}`,
-                  color: token.colorText,
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                  whiteSpace: "nowrap",
-                }}
-              >
-                {m.content}
-              </div>
-            ))}
-            {recentQueries.length > 0 && (
-              <div style={{ padding: "8px 16px", textAlign: "center" }}>
-                <Button size="small" icon={<DeleteOutlined />} onClick={clearHistory}>
-                  清空历史
-                </Button>
-              </div>
-            )}
+            {sessions.map((session) => {
+              const isActive = session.id === currentSessionId;
+              return (
+                <div
+                  key={session.id}
+                  onClick={() => switchSession(session.id)}
+                  style={{
+                    padding: "8px 16px",
+                    cursor: "pointer",
+                    background: isActive ? "#e6f4ff" : "transparent",
+                    borderBottom: `1px solid ${token.colorBorderSecondary}`,
+                    transition: "background 0.2s",
+                  }}
+                  onMouseEnter={(e) => {
+                    if (!isActive)
+                      e.currentTarget.style.background = "#f5f5f5";
+                  }}
+                  onMouseLeave={(e) => {
+                    if (!isActive)
+                      e.currentTarget.style.background = "transparent";
+                  }}
+                >
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                    }}
+                  >
+                    <span
+                      style={{
+                        fontSize: 13,
+                        color: token.colorText,
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
+                        flex: 1,
+                      }}
+                    >
+                      {session.title || "新会话"}
+                    </span>
+                    <Button
+                      size="small"
+                      type="text"
+                      icon={<DeleteOutlined />}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        Modal.confirm({
+                          title: "删除会话",
+                          content: "确定要删除该会话及其所有消息吗？",
+                          okText: "删除",
+                          okType: "danger",
+                          cancelText: "取消",
+                          onOk: () => deleteSession(session.id),
+                        });
+                      }}
+                    />
+                  </div>
+                  <div
+                    style={{
+                      fontSize: 11,
+                      color: "#999",
+                      marginTop: 2,
+                    }}
+                  >
+                    {session.message_count} 条消息
+                  </div>
+                </div>
+              );
+            })}
           </>
         )}
       </Sider>

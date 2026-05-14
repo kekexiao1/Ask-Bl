@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import Codemirror from "@uiw/react-codemirror";
 import { sql as sqlLang } from "@codemirror/lang-sql";
 import { oneDark } from "@codemirror/theme-one-dark";
-import { Alert, Button, Input, Spin, Tabs } from "antd";
-import { CheckOutlined, CloseOutlined, CopyOutlined, RobotOutlined, SendOutlined, UserOutlined } from "@ant-design/icons";
+import { Alert, Button, Input, Select, Spin, Tabs } from "antd";
+import { CheckOutlined, CloseOutlined, CopyOutlined, PlusOutlined, RobotOutlined, SendOutlined, UserOutlined } from "@ant-design/icons";
 import { useChatStore } from "../hooks/useHistory";
 import { useQuery } from "../hooks/useQuery";
 import type { Message } from "../types";
@@ -168,6 +168,10 @@ function AssistantMessage({ msg }: { msg: Message }) {
 export default function ChatView() {
   const messages = useChatStore((s) => s.messages);
   const isLoading = useChatStore((s) => s.isLoading);
+  const currentSessionId = useChatStore((s) => s.currentSessionId);
+  const sessions = useChatStore((s) => s.sessions);
+  const switchSession = useChatStore((s) => s.switchSession);
+  const newSession = useChatStore((s) => s.newSession);
   const { submitQuery, cancelQuery } = useQuery();
   const [input, setInput] = useState("");
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -201,6 +205,31 @@ export default function ChatView() {
         padding: 16,
       }}
     >
+      {/* ── 会话切换栏 ── */}
+      <div
+        style={{
+          display: "flex",
+          gap: 8,
+          marginBottom: 12,
+          alignItems: "center",
+        }}
+      >
+        <Select
+          style={{ flex: 1, minWidth: 0 }}
+          value={currentSessionId}
+          onChange={switchSession}
+          placeholder="选择会话"
+          variant="outlined"
+          options={sessions.map((s) => ({
+            value: s.id,
+            label: `${s.title || "新会话"} (${s.message_count}条)`,
+          }))}
+        />
+        <Button icon={<PlusOutlined />} onClick={newSession}>
+          新建会话
+        </Button>
+      </div>
+
       <div style={{ flex: 1, overflow: "auto", marginBottom: 12 }}>
         {messages.length === 0 && (
           <div
