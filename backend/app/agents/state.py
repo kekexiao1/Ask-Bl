@@ -20,6 +20,7 @@ class QueryState(TypedDict, total=False):
 
     review_decision: str
     review_issues: list[dict]
+    error_category: str
     gen_attempt: int
     max_gen_attempts: int
 

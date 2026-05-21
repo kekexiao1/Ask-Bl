@@ -2,6 +2,7 @@ import logging
 
 from ..database.executor import execute_sql as _exec_sql
 from ..config import get_settings
+from .error_classifier import categorize_sql_issue
 from .state import QueryState
 
 logger = logging.getLogger("askbi.agent.executor")
@@ -34,10 +35,12 @@ def run_sql(state: QueryState) -> dict:
     logger.warning("executor FAILED: %s", result.error)
     attempt = state.get("exec_attempt", 0) + 1
     error_text = result.error or "未知错误"
+    error_category = categorize_sql_issue(error_text)
     return {
         "execution_success": False,
         "exec_error": error_text,
         "error_fix_suggestion": error_text,
+        "error_category": error_category,
         "exec_attempt": attempt,
         "exec_result_elapsed": result.elapsed_seconds,
         "messages": [{

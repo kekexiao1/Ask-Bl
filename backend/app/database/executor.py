@@ -19,6 +19,8 @@ from sqlglot.expressions import (
     Select,
     TruncateTable,
     Update,
+    Limit,
+    Literal,
 )
 
 # 递归遍历 AST 时禁止出现的 DML / DDL 节点类型
@@ -40,12 +42,6 @@ from ..config import Settings, get_settings
 from .engine import get_engine
 
 logger = logging.getLogger("askbi.executor")
-
-# 捕获 LIMIT n / LIMIT n OFFSET m / LIMIT m, n
-_LIMIT_PARSE = re.compile(
-    r"\bLIMIT\s+(\d+)(?:\s*,\s*(\d+))?(?:\s+OFFSET\s+(\d+))?",
-    re.IGNORECASE,
-)
 
 _MAX_EXECUTION_TIME_ERROR = re.compile(
     r"maximum statement execution time|query execution was interrupted",
@@ -80,20 +76,43 @@ def _replace_placeholders(sql: str, time_range: TimeRange | None) -> str:
     return updated
 
 
+def _limit_value(limit: Limit) -> int | None:
+    expr = limit.args.get("expression")
+    if isinstance(expr, Literal) and expr.is_number:
+        try:
+            return int(expr.this)
+        except (TypeError, ValueError):
+            return None
+    return None
+
+
+def _set_limit_value(stmt: Select, max_rows: int) -> None:
+    stmt.set("limit", Limit(expression=Literal.number(max_rows)))
+
+
 def _inject_limit(sql: str, max_rows: int) -> str:
-    m = _LIMIT_PARSE.search(sql)
-    if m:
-        limit_val = int(m.group(2) if m.group(2) else m.group(1))
-        if limit_val <= max_rows:
-            return sql
-        prefix = sql[: m.start()]
-        suffix = sql[m.end() :]
-        if m.group(2):
-            return f"{prefix}LIMIT {m.group(1)}, {max_rows}{suffix}"
-        if m.group(3):
-            return f"{prefix}LIMIT {max_rows} OFFSET {m.group(3)}{suffix}"
-        return f"{prefix}LIMIT {max_rows}{suffix}"
-    return sql.rstrip().rstrip(";") + f" LIMIT {max_rows}"
+    sql = sql.strip().rstrip(";").strip()
+    parsed = list(sqlglot.parse(sql, dialect="mysql"))
+    statements = [s for s in parsed if s is not None]
+
+    if len(statements) != 1:
+        raise PermissionError("无法解析 SQL 的 LIMIT 结构，拒绝执行")
+
+    stmt = statements[0]
+    if not isinstance(stmt, Select):
+        raise PermissionError("只允许 SELECT 查询")
+
+    limit = stmt.args.get("limit")
+    if limit is None:
+        _set_limit_value(stmt, max_rows)
+        return stmt.sql(dialect="mysql")
+
+    current_limit = _limit_value(limit)
+    if current_limit is not None and current_limit <= max_rows:
+        return stmt.sql(dialect="mysql")
+
+    _set_limit_value(stmt, max_rows)
+    return stmt.sql(dialect="mysql")
 
 
 def _check_read_only_ast(sql: str) -> None:

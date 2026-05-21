@@ -182,7 +182,11 @@ def _compute(name: str, m: re.Match, today: date) -> TimeRange | None:
     if name == "week_before_last":
         monday = today - timedelta(days=today.weekday())
         last_monday = monday - timedelta(days=14)
-        return TimeRange(start_date=last_monday.isoformat(), end_date=last_monday + timedelta(days=7), description=f"上上周")
+        return TimeRange(
+            start_date=last_monday.isoformat(),
+            end_date=(last_monday + timedelta(days=7)).isoformat(),
+            description=f"上上周",
+        )
 
     if name == "last_week":
         monday = today - timedelta(days=today.weekday())

@@ -56,6 +56,20 @@ class TestParseTimeRange:
         r = parse_time_range("上周的流量")
         assert r is not None
 
+    def test_上上周(self):
+        r = parse_time_range("上上周的流量")
+        assert r is not None
+        monday = TODAY - timedelta(days=TODAY.weekday())
+        last_monday = monday - timedelta(days=14)
+        assert r.start_date == last_monday.isoformat()
+        assert r.end_date == (last_monday + timedelta(days=7)).isoformat()
+
+    def test_time_range_fields_are_strings(self):
+        r = parse_time_range("上上周的流量")
+        assert r is not None
+        assert isinstance(r.start_date, str)
+        assert isinstance(r.end_date, str)
+
     def test_去年(self):
         r = parse_time_range("去年同比")
         assert r is not None

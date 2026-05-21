@@ -49,6 +49,7 @@ def test_defaults():
     assert result["exec_attempt"] == 0
     assert result["max_exec_attempts"] == 2
     assert result["messages"] == []
+    assert result["error_category"] == ""
 
 
 def test_no_classifier_in_graph():
@@ -57,3 +58,43 @@ def test_no_classifier_in_graph():
     assert "classify_intent" not in node_names
     assert "plan_multi_step" not in node_names
     assert "analyze_error" not in node_names
+
+
+def test_direct_sql_review_rejects_non_select():
+    from app.agents.graph import review_direct_sql
+
+    result = review_direct_sql({"generated_sql": "DROP TABLE users"})
+    assert result["review_decision"] == "REJECT"
+    assert result["review_issues"]
+    assert result["review_issues"][0]["type"] in {"unsafe_sql", "dangerous_sql"}
+
+
+def test_reviewer_failure_is_fail_closed(monkeypatch):
+    from app.agents import reviewer as reviewer_mod
+
+    class DummyClient:
+        def __init__(self, _config):
+            pass
+
+        def generate(self, _messages):
+            raise RuntimeError("boom")
+
+    monkeypatch.setattr(reviewer_mod, "LLMClient", DummyClient)
+
+    result = reviewer_mod.review_sql({
+        "generated_sql": "SELECT 1",
+        "schema_text": "",
+        "clean_query": "query",
+        "user_query": "query",
+    })
+    assert result["review_decision"] == "REJECT"
+    assert result["review_issues"][0]["type"] == "reviewer_failure"
+
+
+def test_error_category_classification():
+    from app.agents.error_classifier import categorize_sql_issue
+
+    assert categorize_sql_issue("Unknown column dept_name") == "field"
+    assert categorize_sql_issue("DATE_SUB is not allowed") == "time"
+    assert categorize_sql_issue("missing join condition") == "join"
+    assert categorize_sql_issue("COUNT DISTINCT is required") == "aggregation"

@@ -1,4 +1,5 @@
 import logging
+import re
 import time
 from typing import Literal
 
@@ -10,6 +11,8 @@ from .generator import generate_sql
 from .reviewer import review_sql
 from .executor import run_sql
 from .interpreter import interpret_result
+from ..database.executor import _check_read_only_ast
+from .error_classifier import categorize_sql_issue
 
 logger = logging.getLogger("askbi.agent.graph")
 
@@ -66,6 +69,7 @@ def set_defaults(state: QueryState) -> dict:
         "max_exec_attempts": _MAX_EXEC_ATTEMPTS,
         "review_decision": "",
         "review_issues": [],
+        "error_category": "",
         "execution_success": False,
         "exec_error": "",
         "messages": [],
@@ -153,6 +157,10 @@ def compose_response_rejected(state: QueryState) -> dict:
     }
 
 
+def _error_category_from_text(text: str) -> str:
+    return categorize_sql_issue(text)
+
+
 # ── 直接 SQL 分支 ──
 
 def parse_direct_sql(state: QueryState) -> dict:
@@ -167,12 +175,26 @@ def parse_direct_sql(state: QueryState) -> dict:
 
 
 def review_direct_sql(state: QueryState) -> dict:
-    import re
-    sql = state.get("generated_sql", "").upper()
+    sql = state.get("generated_sql", "")
+    try:
+        _check_read_only_ast(sql)
+    except PermissionError as e:
+        return {
+            "review_decision": "REJECT",
+            "review_issues": [{
+                "severity": "error",
+                "type": "unsafe_sql",
+                "detail": str(e),
+                "suggestion": "仅允许单条只读 SELECT / WITH 查询",
+            }],
+            "error_category": _error_category_from_text(str(e)),
+        }
+
+    sql_upper = sql.upper()
     dangerous = re.search(
         r"\b(DROP\s+TABLE|DROP\s+DATABASE|DELETE\s+FROM|TRUNCATE\s+TABLE"
         r"|ALTER\s+TABLE|INSERT\s+INTO|UPDATE\s+\w+\s+SET|CREATE\s+TABLE)\b",
-        sql,
+        sql_upper,
     )
     if dangerous:
         return {
@@ -182,8 +204,9 @@ def review_direct_sql(state: QueryState) -> dict:
                 "detail": f"危险操作: {dangerous.group(1)}",
                 "suggestion": "仅允许 SELECT",
             }],
+            "error_category": "other",
         }
-    return {"review_decision": "APPROVE", "review_issues": []}
+    return {"review_decision": "APPROVE", "review_issues": [], "error_category": ""}
 
 
 def route_after_direct_review(state: QueryState) -> Literal["run_sql", "compose_response_error"]:
